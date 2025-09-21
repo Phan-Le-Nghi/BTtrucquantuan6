@@ -1,0 +1,101 @@
+<!DOCTYPE html> 
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>Q2 - Doanh số bán hàng theo Nhóm hàng</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script src="../assets/js/utils.js"></script>
+  <style>
+    body { font-family: Arial, "Segoe UI", Roboto; }
+    h2 { text-align:center; color: var(--accent); margin: 8px 0 18px; }
+    .label { font-size: 11px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h2>Doanh số bán hàng theo Nhóm hàng</h2>
+  <svg id="chart" width="900" height="500"></svg>
+  <!-- tooltip -->
+  <div id="tip" class="tooltip"></div>
+
+  <script>
+    d3.csv("../data/data_ggsheet.csv").then(data => {
+      // chuẩn hoá số
+      data.forEach(d => {
+        const s = String(d["Thành tiền"] ?? "").replace(/[, ]+/g,'').replace(/[^\d.-]/g,'');
+        d.value = s==="" ? 0 : +s;
+      });
+
+      // gộp doanh thu theo Nhóm hàng
+      const grouped = d3.rollups(
+        data,
+        v => d3.sum(v, d => d.value),
+        d => `[${d["Mã nhóm hàng"]}] ${d["Tên nhóm hàng"]}`
+      );
+
+      const chartData = grouped.map(([group, total]) => ({ group, total }))
+        .sort((a, b) => d3.descending(a.total, b.total));
+
+      const barHeight = 90;
+      const margin = { top: 20, right: 60, bottom: 50, left: 200 };
+      const width  = 1000 - margin.left - margin.right;
+      const height = barHeight * chartData.length;
+
+      const svg = d3.select("#chart")
+        .attr("width",  width  + margin.left + margin.right)
+        .attr("height", height + margin.top  + margin.bottom)
+        .append("g")
+        .attr("transform", `translate(${margin.left},${margin.top})`);
+
+      const x = d3.scaleLinear()
+        .domain([0, d3.max(chartData, d => d.total)]).nice()
+        .range([0, width]);
+
+      const y = d3.scaleBand()
+        .domain(chartData.map(d => d.group))
+        .range([0, height])
+        .padding(0.2);
+
+      const color = d3.scaleOrdinal(d3.schemeSet2);
+
+      const fmtInt = v => String(Math.round(v)); // số nguyên, không phẩy
+
+      // bars + tooltip
+      svg.selectAll(".bar")
+        .data(chartData)
+        .enter().append("rect")
+          .attr("class", "bar")
+          .attr("y", d => y(d.group))
+          .attr("width", d => x(d.total))
+          .attr("height", y.bandwidth())
+          .attr("fill", d => color(d.group))
+          .on("mousemove",(ev,d)=>{
+            utils.showTooltip(`
+              <div><b>${d.group}</b></div>
+              <div>Tổng doanh thu: <b>${fmtInt(d.total)} VND</b></div>
+            `, ev);
+          })
+          .on("mouseleave", utils.hideTooltip);
+
+      // labels
+      svg.selectAll(".label")
+        .data(chartData)
+        .enter().append("text")
+          .attr("x", d => x(d.total) + 5)
+          .attr("y", d => y(d.group) + y.bandwidth()/2)
+          .attr("dy", "0.35em")
+          .text(d => d3.format(",")(Math.round(d.total/1e6)) + " triệu VND");
+
+      // x-axis
+      const xAxis = d3.axisBottom(x).tickFormat(d => d3.format(",")(d/1e6) + "M");
+      svg.append("g")
+        .attr("transform", `translate(0,${height})`)
+        .call(xAxis);
+
+      // y-axis
+      svg.append("g")
+        .call(d3.axisLeft(y));
+    });
+  </script>
+</body>
+</html>

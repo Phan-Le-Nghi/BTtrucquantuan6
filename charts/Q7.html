@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>Q7 – Xác suất bán hàng theo Nhóm hàng</title>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/js/utils.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin:20px; }
+    h2 { text-align:center; color:#2a5599; }
+    .bar { rx:4; ry:4; }
+    .label { font-size:12px; font-weight:600; }
+    .axis text { font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h2>Xác suất bán hàng theo Nhóm hàng</h2>
+  <svg id="chart" width="1200" height="520"></svg>
+  <!-- Tooltip chung -->
+  <div id="tip" class="tooltip"></div>
+
+<script>
+d3.csv("../data/data_ggsheet.csv").then(rows=>{
+  const orders = d3.group(rows, d=>d["Mã đơn hàng"]);
+  const totalOrders = orders.size;
+
+  const groupOrders = new Map();
+  for(const [orderId, items] of orders){
+    const groups = new Set(items.map(d=> `[${d["Mã nhóm hàng"]}] ${d["Tên nhóm hàng"]}`));
+    for(const g of groups){
+      if(!groupOrders.has(g)) groupOrders.set(g,new Set());
+      groupOrders.get(g).add(orderId);
+    }
+  }
+
+  const data = Array.from(groupOrders, ([g,set]) => ({
+    group: g,
+    prob: set.size / totalOrders,
+    count: set.size
+  })).sort((a,b)=> d3.descending(a.prob,b.prob));
+
+  const svg = d3.select("#chart");
+  const margin={top:20,right:60,bottom:40,left:200};
+  const width=+svg.attr("width")-margin.left-margin.right;
+  const height=+svg.attr("height")-margin.top-margin.bottom;
+  svg.selectAll("*").remove();
+  const g=svg.append("g").attr("transform",`translate(${margin.left},${margin.top})`);
+
+  const y = d3.scaleBand().domain(data.map(d=>d.group)).range([0,height]).padding(0.2);
+  const x = d3.scaleLinear().domain([0, d3.max(data,d=>d.prob)]).nice().range([0,width]);
+  const color = d3.scaleOrdinal(d3.schemeTableau10).domain(data.map(d=>d.group));
+
+  g.append("g").call(d3.axisLeft(y).tickSize(0));
+
+  const maxVal = d3.max(data, d => d.prob);
+  const step = 0.1;
+  const maxTick = Math.ceil(maxVal / step) * step;
+  const ticks = d3.range(0, maxTick + step/2, step);
+
+  g.append("g")
+    .attr("transform", `translate(0,${height})`)
+    .call(
+      d3.axisBottom(x)
+        .tickValues(ticks)
+        .tickFormat(d3.format(".0%"))
+    );
+
+  g.selectAll(".bar").data(data).enter().append("rect")
+    .attr("class","bar")
+    .attr("y",d=>y(d.group))
+    .attr("x",0)
+    .attr("height",y.bandwidth())
+    .attr("width",d=>x(d.prob))
+    .attr("fill",d=>color(d.group))
+    .on("mousemove",(ev,d)=>{
+      utils.showTooltip(`
+        <div><b>${d.group}</b></div>
+        <div>Xác suất: ${(d.prob*100).toFixed(1)}%</div>
+        <div>Số đơn: ${d.count} / ${totalOrders}</div>
+      `,ev);
+    })
+    .on("mouseleave", utils.hideTooltip);
+
+  g.selectAll(".label").data(data).enter().append("text")
+    .attr("class","label")
+    .attr("x",d=>x(d.prob)+5)
+    .attr("y",d=>y(d.group)+y.bandwidth()/2+4)
+    .text(d=>d3.format(".1%")(d.prob));
+});
+</script>
+</body>
+</html>

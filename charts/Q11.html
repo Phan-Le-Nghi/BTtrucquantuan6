@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Q11 – Phân phối Lượt mua hàng</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script src="../assets/js/utils.js"></script>
+  <style>
+    body { font-family: Arial, "Segoe UI", Roboto; margin: 12px; }
+    h2 { text-align:center; color:#2a5599; margin: 8px 0 16px; }
+    .axis text { font-size: 12px; }
+    .bar { rx: 3; ry: 3; }
+    .label { font-size: 10px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h2>Phân phối Lượt mua hàng</h2>
+  <svg id="chart" width="1200" height="520"></svg>
+  <div id="tip" class="tooltip"></div>
+
+<script>
+
+
+d3.csv("../data/data_ggsheet.csv").then(rows => {
+  if (!rows.length) return;
+
+  const custKey = "Mã khách hàng";
+  const orderKey = "Mã đơn hàng";
+
+  // Gộp đơn theo khách
+  const byCustomer = d3.group(rows, d => d[custKey]);
+  // Số đơn khác nhau / khách
+  const ordersPerCustomer = Array.from(byCustomer, ([cid, recs]) => {
+    const uniqueOrders = new Set(recs.map(r => r[orderKey]));
+    return { cid, count: uniqueOrders.size };
+  }).filter(d => d.cid != null && d.cid !== "");
+
+  // Phân phối: count k -> số khách có k đơn
+  const distMap = d3.rollup(
+    ordersPerCustomer,
+    v => v.length,
+    d => d.count
+  );
+
+  const data = Array.from(distMap, ([k, n]) => ({ k: +k, n }))
+    .sort((a,b) => d3.ascending(a.k, b.k));
+
+  // ===== VẼ =====
+  const svg = d3.select("#chart");
+  const margin = { top: 20, right: 20, bottom: 60, left: 80 };
+  const width  = +svg.attr("width")  - margin.left - margin.right;
+  const height = +svg.attr("height") - margin.top  - margin.bottom;
+
+  svg.selectAll("*").remove();
+  const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleBand()
+    .domain(data.map(d => d.k))
+    .range([0, width])
+    .padding(0.15);
+
+  const yMax = d3.max(data, d => d.n) || 0;
+  const y = d3.scaleLinear().domain([0, yMax]).nice().range([height, 0]);
+
+  // Trục X (số lần mua: 1,2,3,...)
+  g.append("g")
+    .attr("transform", `translate(0,${height})`)
+    .call(d3.axisBottom(x))
+    .selectAll("text")
+      .attr("text-anchor","middle");
+
+  // Trục Y + grid
+  g.append("g")
+    .call(
+      d3.axisLeft(y).ticks(8).tickFormat(d3.format(",")) // 1,000 style
+    )
+    .call(ax => ax.select(".domain").remove())
+    .call(ax => ax.selectAll(".tick line").attr("x2", width).attr("stroke","#e5e7eb"));
+
+  // Thanh
+  const color = d3.scaleOrdinal().domain(["bar"]).range(["#3b6ea8"]);
+  g.selectAll(".bar")
+    .data(data)
+    .enter().append("rect")
+      .attr("class","bar")
+      .attr("x", d => x(d.k))
+      .attr("y", d => y(d.n))
+      .attr("width", x.bandwidth())
+      .attr("height", d => height - y(d.n))
+      .attr("fill", color("bar"))
+      .on("mousemove", (ev, d) => {
+        utils.showTooltip(`
+          <div><b>${d.k} lần mua</b></div>
+          <div>Số khách hàng: <b>${d.n}</b></div>
+        `, ev);
+      })
+      .on("mouseleave", utils.hideTooltip);
+
+
+
+  // Nhãn trục
+  svg.append("text")
+    .attr("x", margin.left + width/2)
+    .attr("y", margin.top + height + 40)
+    .attr("text-anchor","middle")
+    .style("font-size","12px")
+    .text("Số lần mua");
+
+  svg.append("text")
+    .attr("transform", `translate(${margin.left-55},${margin.top + height/2}) rotate(-90)`)
+    .attr("text-anchor","middle")
+    .style("font-size","12px")
+    .text("Số khách hàng");
+});
+</script>
+</body>
+</html>

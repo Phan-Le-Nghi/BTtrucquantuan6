@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Q6 - Doanh số trung bình theo Khung giờ</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+
+<!-- dùng style & utils chung -->
+<link rel="stylesheet" href="../assets/styles.css">
+<script src="../assets/js/utils.js"></script>
+
+<style>
+  body { font-family: Arial, sans-serif; }
+  h2 { text-align:center; color:#2a5599; margin:8px 0 20px; }
+  .axis text { font-size: 12px; }
+  .label { font-size: 10px; font-weight:600; fill:#000; }
+</style>
+</head>
+<body>
+  <h2>Doanh số bán hàng trung bình theo Khung giờ</h2>
+  <svg id="chart" width="1200" height="520"></svg>
+  <!-- tooltip dùng chung -->
+  <div id="tip" class="tooltip"></div>
+
+<script>
+// parse date + số
+function parseDate(s){
+  const t = Date.parse(s);
+  if (!Number.isNaN(t)) return new Date(t);
+  const m = (s||"").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+  if (m){ return new Date(+m[3], +m[2]-1, +m[1], m[4]||0, m[5]||0); }
+  return null;
+}
+function parseNum(v){
+  if (v==null) return NaN;
+  const s = String(v).replace(/[, ]+/g,'').replace(/[^\d.-]/g,'');
+  return s===''?NaN:+s;
+}
+const fmtK = v => (v/1_000).toFixed(0) + "K";
+//const fmtInt = d3.format(","); // có dấu chấm/thanh ngàn
+const fmtInt = d => String(Math.round(d));
+
+d3.csv("../data/data_ggsheet.csv").then(rows=>{
+  const recs=[];
+  rows.forEach(r=>{
+    const dt = parseDate(r["Thời gian tạo đơn"]);
+    const rev = parseNum(r["Thành tiền"]);
+    if(!dt || isNaN(rev)) return;
+    recs.push({day: dt.toISOString().slice(0,10), hour: dt.getHours(), rev});
+  });
+
+  // tổng theo (ngày, giờ)
+  const byDayHour = d3.rollup(recs,v=>d3.sum(v,d=>d.rev),d=>d.day,d=>d.hour);
+
+  // trung bình theo giờ + số ngày có doanh thu ở giờ đó
+  const stats = [];
+  for(let h=0; h<24; h++){
+    const vals=[];
+    for(const [,map] of byDayHour){ if(map.has(h)) vals.push(map.get(h)); }
+    if(vals.length>0) stats.push({hour:h, avg:d3.mean(vals), days: vals.length});
+  }
+
+  // chỉ giữ giờ có doanh thu
+  const data = stats.sort((a,b)=>d3.ascending(a.hour,b.hour));
+  const svg = d3.select("#chart");
+  const margin={top:20,right:20,bottom:80,left:80};
+  const width=+svg.attr("width")-margin.left-margin.right;
+  const height=+svg.attr("height")-margin.top-margin.bottom;
+  svg.selectAll("*").remove();
+  const g=svg.append("g").attr("transform",`translate(${margin.left},${margin.top})`);
+
+  const hourText = h => `${String(h).padStart(2,"0")}:00-${String(h).padStart(2,"0")}:59`;
+
+  const x = d3.scaleBand().domain(data.map(d=>hourText(d.hour)))
+              .range([0,width]).padding(0.2);
+  const y = d3.scaleLinear().domain([0,d3.max(data,d=>d.avg)]).nice().range([height,0]);
+  const color = d3.scaleOrdinal(d3.schemeTableau10).domain(data.map(d=>d.hour));
+
+  g.append("g")
+    .attr("transform", `translate(0,${height})`)
+    .call(d3.axisBottom(x))
+    .selectAll("text")
+      .style("font-size","10px")
+      .attr("text-anchor","middle")
+      .attr("dy","1.2em");
+
+  // trục Y mốc 100K, 200K...
+  const maxVal = d3.max(data, d => d.avg) || 0;
+  const ticks = d3.range(0, maxVal + 100000, 100000);
+  g.append("g")
+    .call(d3.axisLeft(y)
+      .tickValues(ticks)
+      .tickFormat(d => fmtK(d))  // 100000 -> 100K
+    );
+
+  // bars + TOOLTIP
+  g.selectAll(".bar").data(data).enter().append("rect")
+    .attr("class","bar")
+    .attr("x",d=>x(hourText(d.hour)))
+    .attr("y",d=>y(d.avg))
+    .attr("width",x.bandwidth())
+    .attr("height",d=>height-y(d.avg))
+    .attr("fill",d=>color(d.hour))
+    .on("mousemove",(ev,d)=>{
+      utils.showTooltip(`
+        <div><b>${hourText(d.hour)}</b></div>
+        <div>Doanh thu TB: <b>${fmtInt(d.avg)} VND</b></div>
+        
+      `, ev);
+    })
+    .on("mouseleave", utils.hideTooltip);
+
+  // nhãn giá trị trên cột
+  g.selectAll(".label").data(data).enter().append("text")
+    .attr("class","label")
+    .attr("x",d=>x(hourText(d.hour))+x.bandwidth()/2)
+    .attr("y",d=>y(d.avg)-5)
+    .attr("text-anchor","middle")
+    .text(d => fmtInt(d.avg) + " VND");
+    
+});
+</script>
+</body>
+</html>
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!DOCTYPE html> 
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Q3 - Doanh số bán hàng theo Tháng</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <!-- utils dùng chung (showTooltip/hideTooltip) -->
+  <script src="../assets/js/utils.js"></script>
+  <style>
+    body { font-family: Arial, "Segoe UI", Roboto; }
+    h2 { text-align:center; color: steelblue; margin: 8px 0 18px; }
+  </style>
+</head>
+<body>
+  <h2>Doanh số bán hàng theo Tháng</h2>
+  <svg id="chart" width="1000" height="500"></svg>
+  <!-- tooltip dùng chung -->
+  <div id="tip" class="tooltip"></div>
+
+  <script>
+    d3.csv("../data/data_ggsheet.csv").then(data => {
+      // Chuẩn hoá
+      data.forEach(d => {
+        // parse số chắc chắn hơn: bỏ ký tự không phải số
+        const s = String(d["Thành tiền"] ?? "").replace(/[, ]+/g,'').replace(/[^\d.-]/g,'');
+        d.value = s==="" ? 0 : +s;
+        d.date = new Date(d["Thời gian tạo đơn"]);
+        d.month = d.date.getMonth() + 1; // 1..12
+      });
+
+      // gộp doanh thu theo tháng
+      const grouped = d3.rollups(
+        data,
+        v => d3.sum(v, d => d.value),
+        d => d.month
+      );
+
+      const chartData = grouped
+        .map(([month, total]) => ({ month, total }))
+        .sort((a, b) => a.month - b.month);
+
+      const margin = { top: 30, right: 40, bottom: 50, left: 80 };
+      const width  = 1000 - margin.left - margin.right;
+      const height = 500 - margin.top - margin.bottom;
+
+      const svg = d3.select("#chart")
+        .attr("width",  width  + margin.left + margin.right)
+        .attr("height", height + margin.top  + margin.bottom)
+        .append("g")
+        .attr("transform", `translate(${margin.left},${margin.top})`);
+
+      const x = d3.scaleBand()
+        .domain(chartData.map(d => d.month))
+        .range([0, width])
+        .padding(0.2);
+
+      const y = d3.scaleLinear()
+        .domain([0, d3.max(chartData, d => d.total)]).nice()
+        .range([height, 0]);
+
+      const color = d3.scaleOrdinal(d3.schemeSet3);
+
+      const monthLabel = m => "Tháng " + String(m).padStart(2,"0");
+      const fmtInt = v => String(Math.round(v)); // số nguyên, không dấu phân tách
+
+      // bars + tooltip
+      svg.selectAll(".bar")
+        .data(chartData)
+        .enter().append("rect")
+          .attr("class", "bar")
+          .attr("x", d => x(d.month))
+          .attr("y", d => y(d.total))
+          .attr("width", x.bandwidth())
+          .attr("height", d => height - y(d.total))
+          .attr("fill", d => color(d.month))
+          .on("mousemove", (ev, d) => {
+            utils.showTooltip(`
+              <div><b>${monthLabel(d.month)}</b></div>
+              <div>Tổng doanh thu: <b>${fmtInt(d.total)} VND</b></div>
+            `, ev);
+          })
+          .on("mouseleave", utils.hideTooltip);
+
+      // labels trên mỗi cột (giữ kiểu triệu VND gọn như trước)
+      svg.selectAll(".label")
+        .data(chartData)
+        .enter().append("text")
+          .attr("x", d => x(d.month) + x.bandwidth() / 2)
+          .attr("y", d => y(d.total) - 5)
+          .attr("text-anchor", "middle")
+          .style("font-size", "10px")
+          .text(d => d3.format(",")(Math.round(d.total / 1e6)) + " triệu VND");
+
+      // x-axis
+      svg.append("g")
+        .attr("transform", `translate(0,${height})`)
+        .call(d3.axisBottom(x).tickFormat(d => monthLabel(d)));
+
+      // y-axis
+      svg.append("g")
+        .call(d3.axisLeft(y).tickFormat(d => d3.format(",")(d / 1e6) + "M"));
+    });
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,145 @@
+<!DOCTYPE html> 
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Q4 - Doanh số trung bình theo Ngày trong tuần</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<!-- utils dùng chung (showTooltip/hideTooltip) -->
+<script src="../assets/js/utils.js"></script>
+<style>
+  body { font-family: Arial, "Segoe UI", Roboto; }
+  .label { font-size: 11px; font-weight: 600; }
+  .axis text { font-size: 11px; }
+</style>
+</head>
+<body>
+  <h2 style="text-align:center;color:var(--accent)">Doanh số bán hàng trung bình theo Ngày trong tuần</h2>
+  <svg id="chart" width="1000" height="520"></svg>
+  <!-- tooltip dùng chung -->
+  <div id="tip" class="tooltip"></div>
+
+<script>
+// helper: parse number safe (loại bỏ dấu phẩy, chữ VND...)
+function parseNumberSafe(v){
+  if(v == null) return NaN;
+  const s = String(v).replace(/[, ]+/g, '').replace(/[^\d.-]/g, '');
+  return s === '' ? NaN : +s;
+}
+function pad2(n){ return String(n).padStart(2,'0'); }
+
+d3.csv("../data/data_ggsheet.csv", d3.autoType).then(raw => {
+  // chuẩn hóa
+  const data = raw.map(d => {
+    const revenue = parseNumberSafe(d["Thành tiền"]);
+    const dateObj = new Date(d["Thời gian tạo đơn"]);
+    const y = dateObj.getFullYear();
+    const m = pad2(dateObj.getMonth() + 1);
+    const dd = pad2(dateObj.getDate());
+    const dateKey = `${y}-${m}-${dd}`;   // YYYY-MM-DD
+    const dayIndex = dateObj.getDay();   // 0..6
+    return { revenue, dateKey, dayIndex };
+  }).filter(d => !isNaN(d.revenue) && !isNaN(d.dayIndex));
+
+  // Aggregate theo thứ
+  const agg = new Map(); // dayIndex -> { total, dates:Set }
+  data.forEach(d => {
+    if(!agg.has(d.dayIndex)) agg.set(d.dayIndex, { total: 0, dates: new Set() });
+    const entry = agg.get(d.dayIndex);
+    entry.total += d.revenue;
+    entry.dates.add(d.dateKey);
+  });
+
+  const dayNames = { 1:"Thứ Hai", 2:"Thứ Ba", 3:"Thứ Tư", 4:"Thứ Năm", 5:"Thứ Sáu", 6:"Thứ Bảy", 0:"Chủ Nhật" };
+  const order = [1,2,3,4,5,6,0];
+
+  const chartData = order.map(dayIdx => {
+    const e = agg.get(dayIdx) || { total: 0, dates: new Set() };
+    const dayCount = e.dates.size || 0;
+    const avgPerDay = dayCount > 0 ? e.total / dayCount : 0;
+    return { dayIndex: dayIdx, dayName: dayNames[dayIdx], total: e.total, dayCount, avgPerDay };
+  });
+
+  // ---------- DRAW ----------
+  const margin = { top: 50, right: 40, bottom: 60, left: 90 };
+  const svg = d3.select("#chart");
+  const width = +svg.attr("width") - margin.left - margin.right;
+  const height = +svg.attr("height") - margin.top - margin.bottom;
+  svg.selectAll("*").remove();
+  const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleBand()
+    .domain(chartData.map(d => d.dayName))
+    .range([0, width])
+    .padding(0.18);
+
+  const yMax = d3.max(chartData, d => d.avgPerDay) || 0;
+  const y = d3.scaleLinear().domain([0, yMax]).range([height, 0]);
+
+  // ticks mỗi 1 triệu
+  const ticks = d3.range(0, yMax + 1_000_000, 1_000_000);
+
+  const color = d3.scaleOrdinal().domain(chartData.map(d=>d.dayName)).range(d3.schemeTableau10);
+
+  // x-axis
+  g.append("g")
+    .attr("transform", `translate(0,${height})`)
+    .call(d3.axisBottom(x))
+    .selectAll("text").style("font-size","12px");
+
+  // y-axis (triệu)
+  g.append("g")
+    .call(
+      d3.axisLeft(y)
+        .tickValues(ticks)
+        .tickFormat(d => (d/1e6).toFixed(0) + "M")
+        .tickSize(-width)
+    )
+    .call(ax => ax.selectAll(".tick line").attr("stroke","#ccc").attr("stroke-width",0.8))
+    .call(ax => ax.select(".domain").remove());
+
+  // bars + TOOLTIP
+  g.selectAll(".bar")
+    .data(chartData)
+    .enter().append("rect")
+      .attr("class","bar")
+      .attr("x", d => x(d.dayName))
+      .attr("y", d => y(d.avgPerDay))
+      .attr("width", x.bandwidth())
+      .attr("height", d => height - y(d.avgPerDay))
+      .attr("fill", d => color(d.dayName))
+      .on("mousemove",(ev,d)=>{
+        utils.showTooltip(`
+          <div><b>${d.dayName}</b></div>
+          <div>Doanh thu TB: <b>${Math.round(d.avgPerDay)} VND</b></div>
+        
+          <div>Tổng doanh thu: <b>${Math.round(d.total)} VND</b></div>
+        `, ev);
+      })
+      .on("mouseleave", utils.hideTooltip);
+
+  // labels trên cột (số nguyên, không dấu phân tách)
+  g.selectAll(".label")
+    .data(chartData)
+    .enter().append("text")
+      .attr("class", "label")
+      .attr("x", d => x(d.dayName) + x.bandwidth()/2)
+      .attr("y", d => y(d.avgPerDay) - 6)
+      .attr("text-anchor","middle")
+      .style("font-size","10px")
+      .style("font-weight","600")
+      .text(d => Math.round(d.avgPerDay) + " VND");
+    // tiêu đề phụ cho y-axis
+  svg.append("text")
+    .attr("transform", `translate(${margin.left-60}, ${margin.top + height/2}) rotate(-90)`)
+    .attr("text-anchor","middle")
+    .style("font-size","12px")
+    .text("Avg_Doanh số Theo Ngày");  
+})
+  
+.catch(err => {
+  console.error("Lỗi khi load CSV:", err);
+});
+</script>
+</body>
+</html>

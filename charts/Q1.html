@@ -1,0 +1,130 @@
+<!DOCTYPE html> 
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Q1 - Doanh số bán hàng theo Mặt hàng</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script src="../assets/js/utils.js"></script>
+  <style>
+    body { font-family: Arial, "Segoe UI", Roboto; }
+    h2 { text-align:center; color: var(--accent); margin: 8px 0 18px; }
+    .label { font-size: 11px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h2>Doanh số bán hàng theo Mặt hàng</h2>
+  <svg id="chart" width="800" height="400"></svg>
+  <!-- Tooltip dùng chung -->
+  <div id="tip" class="tooltip"></div>
+
+  <script>
+    // parse số an toàn
+    function parseNumberSafe(v){
+      if(v == null) return 0;
+      const s = String(v).replace(/[, ]+/g,'').replace(/[^\d.-]/g,'');
+      return s === '' ? 0 : +s;
+    }
+    const fmtInt = v => String(Math.round(v)); // số nguyên, không dấu phân tách
+
+    d3.csv("../data/data_ggsheet.csv").then(data => {
+      data.forEach(d => {
+        d.value = parseNumberSafe(d["Thành tiền"]);
+      });
+
+      // gộp doanh thu theo Mặt hàng (và lấy kèm Nhóm hàng của mặt hàng đó)
+      const grouped = d3.rollups(
+        data,
+        v => ({
+          total: d3.sum(v, d => d.value),
+          group: `[${v[0]["Mã nhóm hàng"]}] ${v[0]["Tên nhóm hàng"]}` // giả định mỗi mặt hàng thuộc 1 nhóm
+        }),
+        d => `[${d["Mã mặt hàng"]}] ${d["Tên mặt hàng"]}`
+      );
+
+      const chartData = grouped.map(([item, obj]) => ({
+        item,
+        group: obj.group,
+        total: obj.total
+      })).sort((a, b) => d3.descending(a.total, b.total));
+
+      const barHeight = 30;
+      const margin = { top: 20, right: 180, bottom: 50, left: 250 };
+      const width  = 1100 - margin.left - margin.right;
+      const height = barHeight * chartData.length;
+
+      const svg = d3.select("#chart")
+        .attr("width",  width  + margin.left + margin.right + 200)
+        .attr("height", height + margin.top  + margin.bottom)
+        .append("g")
+        .attr("transform", `translate(${margin.left},${margin.top})`);
+
+      const x = d3.scaleLinear()
+        .domain([0, d3.max(chartData, d => d.total)]).nice()
+        .range([0, width]);
+
+      const y = d3.scaleBand()
+        .domain(chartData.map(d => d.item))
+        .range([0, height])
+        .padding(0.2);
+
+      const color = d3.scaleOrdinal(d3.schemeTableau10)
+        .domain([...new Set(chartData.map(d => d.group))]);
+
+      // bars + tooltip
+      svg.selectAll(".bar")
+        .data(chartData)
+        .enter().append("rect")
+          .attr("class", "bar")
+          .attr("y", d => y(d.item))
+          .attr("width", d => x(d.total))
+          .attr("height", y.bandwidth())
+          .attr("fill", d => color(d.group))
+          .on("mousemove",(ev,d)=>{
+            utils.showTooltip(`
+              <div><b>${d.item}</b></div>
+              <div>${d.group}</div>
+              <div>Tổng doanh thu: <b>${fmtInt(d.total)} VND</b></div>
+            `, ev);
+          })
+          .on("mouseleave", utils.hideTooltip);
+
+      // labels
+      svg.selectAll(".label")
+        .data(chartData)
+        .enter().append("text")
+          .attr("x", d => x(d.total) + 5)
+          .attr("y", d => y(d.item) + y.bandwidth() / 2)
+          .attr("dy", "0.35em")
+          .text(d => d3.format(",")(Math.round(d.total/1e6)) + " triệu VND");
+
+      // x-axis
+      const xAxis = d3.axisBottom(x).tickFormat(d => d3.format(",")(d/1e6) + "M");
+      svg.append("g")
+        .attr("transform", `translate(0,${height})`)
+        .call(xAxis);
+
+      // y-axis
+      svg.append("g").call(d3.axisLeft(y));
+
+      // legend theo Nhóm hàng
+      const legend = svg.append("g")
+        .attr("class", "legend")
+        .attr("transform", `translate(${width + 130}, 0)`);
+      legend.append("text")
+        .attr("x", 0)
+        .attr("y", -10)
+        .attr("class", "legend-title")
+        .text("Nhóm hàng");
+      Array.from(new Set(chartData.map(d=>d.group))).forEach((group, i) => {
+        const g = legend.append("g").attr("transform", `translate(0,${i*25})`);
+        g.append("rect").attr("width", 18).attr("height", 18).attr("fill", color(group));
+        g.append("text").attr("x", 25).attr("y", 9).attr("dy", "0.35em").text(group);
+      });
+    });
+  </script>
+</body>
+</html>
+
+
+

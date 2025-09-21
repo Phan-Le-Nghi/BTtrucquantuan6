@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Q9 – Xác suất bán hàng của Mặt hàng theo Nhóm hàng</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script src="../assets/js/utils.js"></script>
+  <style>
+    body { font-family: Arial, "Segoe UI", Roboto; margin: 12px; }
+    h2 { text-align: center; background: var(--accent); color: white; padding: 10px; border-radius: 6px; }
+    /* 3 cột, khung panel bằng nhau */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .panel {
+      background: #fff; border: 1px solid #e6e6e6; border-radius: 6px;
+      padding: 8px 10px 12px;
+      width: 420px;   /* khung bằng nhau */
+      height: 260px;  /* khung bằng nhau */
+      overflow: hidden; /* không tràn */
+    }
+    .panel-title {
+      text-align:center; font-weight:700; color:#0f7f7f; margin: 4px 0 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .axis text { font-size: 11px; }
+    .label { font-size: 11px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h2>Xác suất bán hàng của Mặt hàng theo Nhóm hàng</h2>
+  <div id="wrap" class="grid"></div>
+  <!-- div tooltip dùng chung -->
+  <div id="tip" class="tooltip"></div>
+<script>
+d3.csv("../data/data_ggsheet.csv").then(rows => {
+  // gom đơn theo Order ID
+  const orders = d3.group(rows, d => d["Mã đơn hàng"]);
+  const totalOrders = orders.size;
+
+  // đếm số đơn chứa từng mặt hàng & map item -> group
+  const itemOrders = new Map(); // item -> Set(orderId)
+  const itemGroup  = new Map(); // item -> group
+  const groupsSet  = new Set();
+
+  for (const [oid, items] of orders) {
+    const uniqItems = new Set(items.map(d => `[${d["Mã mặt hàng"]}] ${d["Tên mặt hàng"]}`));
+    for (const it of uniqItems) {
+      const row = items.find(r => `[${r["Mã mặt hàng"]}] ${r["Tên mặt hàng"]}` === it);
+      const grp = row ? `[${row["Mã nhóm hàng"]}] ${row["Tên nhóm hàng"]}` : "N/A";
+      if (!itemOrders.has(it)) itemOrders.set(it, new Set());
+      itemOrders.get(it).add(oid);
+      itemGroup.set(it, grp);
+      groupsSet.add(grp);
+    }
+  }
+
+  // Tính tổng số đơn theo từng group
+  const groupTotals = new Map(); // grp -> tổng số đơn trong nhóm
+  for (const [item, set] of itemOrders) {
+    const grp = itemGroup.get(item);
+    if (!groupTotals.has(grp)) groupTotals.set(grp, new Set());
+    for (const oid of set) groupTotals.get(grp).add(oid);
+  }
+  for (const [grp, ordersSet] of groupTotals) {
+    groupTotals.set(grp, ordersSet.size); // chỉ giữ số lượng
+  }
+
+  // Gom dữ liệu theo nhóm
+  const byGroup = new Map(); // grp -> [{item, prob, count}]
+  for (const [item, set] of itemOrders) {
+    const grp = itemGroup.get(item);
+    if (!byGroup.has(grp)) byGroup.set(grp, []);
+    const totalGroupOrders = groupTotals.get(grp) || 1; // tránh chia 0
+    byGroup.get(grp).push({
+      item,
+      prob: set.size / totalGroupOrders,
+      count: set.size
+    });
+  }
+  for (const [grp, arr] of byGroup) {
+    arr.sort((a,b)=> d3.descending(a.prob,b.prob));
+  }
+
+  // ===== TẠO THANG MÀU TOÀN CỤC =====
+  const allItems = Array.from(itemOrders.keys());
+  const color = d3.scaleOrdinal()
+    .domain(allItems)
+    .range(d3.schemeTableau10.concat(d3.schemeSet3)); 
+
+  // vẽ small multiples với KHUNG BẰNG NHAU
+  const wrap = d3.select("#wrap");
+
+  const panelW = 440;              
+  const panelH = 280;
+  const margin = { top: 20, right: 55, bottom: 60, left: 220 };  
+  const innerW = panelW - margin.left - margin.right;
+  const innerH = panelH - margin.top  - margin.bottom;
+
+  Array.from(groupsSet).sort().forEach(grp => {
+    const data = byGroup.get(grp) || [];
+
+    const panel = wrap.append("div").attr("class","panel");
+    panel.append("div").attr("class","panel-title").text(grp);
+
+    const svg = panel.append("svg")
+      .attr("width", panelW)
+      .attr("height", panelH);
+
+    const g = svg.append("g")
+      .attr("transform", `translate(${margin.left},${margin.top})`);
+
+    // Thang Y
+    const dynPadding = data.length <= 4 ? 0.35 : data.length <= 7 ? 0.25 : 0.15;
+    const y = d3.scaleBand()
+      .domain(data.map(d => d.item))
+      .range([0, innerH])
+      .padding(dynPadding);
+
+    // Thang X
+    let step = 0.05; // mặc định 5%
+    if (data.length <= 3) step = 0.10; // ít item thì chuyển sang 10%
+    const maxProb = d3.max(data, d => d.prob) || 0;
+    const maxTick = Math.ceil(maxProb/step) * step || step;
+    const x = d3.scaleLinear().domain([0, maxTick]).range([0, innerW]);
+
+    g.append("g")
+      .attr("transform", `translate(0,${innerH})`)
+      .call(d3.axisBottom(x)
+        .tickValues(d3.range(0, maxTick + step/2, step))
+        .tickFormat(d3.format(".0%"))
+        )
+      .selectAll("text")
+      .style("font-size", "9px");   // chỉnh size chữ trục X
+
+    g.append("g").call(d3.axisLeft(y).tickSize(0)).selectAll("text").style("font-size", "10px");
+
+    // bars + tooltip
+    g.selectAll(".bar")
+      .data(data)
+      .enter().append("rect")
+        .attr("class","bar")
+        .attr("y", d => y(d.item))
+        .attr("x", 0)
+        .attr("height", Math.max(2, y.bandwidth()))
+        .attr("width", d => x(d.prob))
+        .attr("fill", d => color(d.item))   // dùng màu toàn cục
+        .on("mousemove", (ev, d) => {
+          utils.showTooltip(`
+            <div><b>${d.item}</b></div>
+            <div>${grp}</div>
+            <div>Xác suất: <b>${(d.prob*100).toFixed(1)}%</b></div>
+            <div>Số đơn: <b>${d.count}</b> / <b>${totalOrders}</b></div>
+          `, ev);
+        })
+        .on("mouseleave", utils.hideTooltip);
+
+    // nhãn %
+    g.selectAll(".label")
+      .data(data).enter().append("text")
+        .attr("class","label")
+        .attr("x", d => x(d.prob) + 4)
+        .attr("y", d => (y(d.item) ?? 0) + (y.bandwidth()/2) + 3)
+        .text(d => (d.prob*100).toFixed(1) + "%");
+  });
+});
+</script>
+

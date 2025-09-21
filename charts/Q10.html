@@ -1,0 +1,166 @@
+<!DOCTYPE html> 
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Q10 - Xác suất bán hàng của Mặt hàng theo Nhóm hàng trong từng Tháng</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <!-- utils dùng chung cho tooltip -->
+  <script src="../assets/js/utils.js"></script>
+  <style>
+    body { background: var(--bg); color: var(--text); font-family: Arial, sans-serif; }
+    h2 { text-align: center; background: var(--accent); color: white; padding: 10px; border-radius: 6px; }
+    .chart-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin: 20px; }
+    .chart h4 { text-align: center; font-weight: bold; margin: 6px 0; color: var(--accent); }
+    .legend-panel { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; margin-top: 6px; font-size: 12px; }
+    .legend-item { display: flex; align-items: center; }
+    .legend-color { width: 12px; height: 12px; margin-right: 5px; border-radius: 2px; }
+  </style>
+</head>
+<body>
+  <h2>Xác suất bán hàng của Mặt hàng theo Nhóm hàng trong từng Tháng</h2>
+  <div id="chart" class="chart-grid"></div>
+  <!-- tooltip chung -->
+  <div id="tip" class="tooltip"></div>
+
+<script>
+const margin = {top: 20, right: 20, bottom: 40, left: 50},
+      svgWidth = 380,
+      svgHeight = 220,
+      width = svgWidth - margin.left - margin.right,
+      height = svgHeight - margin.top - margin.bottom;
+
+d3.csv("../data/data_ggsheet.csv").then(data => {
+  // Chuẩn hóa
+  data.forEach(d => {
+    d.SL = +String(d.SL || d["SL"]).replace(/[, ]+/g,'').replace(/[^\d.-]/g,'') || 0;
+    const date = new Date(d["Thời gian tạo đơn"]);
+    d.Thang = "T" + (date.getMonth() + 1).toString().padStart(2, "0");
+    d.NhomHang = `[${d["Mã nhóm hàng"]}] ${d["Tên nhóm hàng"]}`;
+    d.MatHang  = `[${d["Mã mặt hàng"]}] ${d["Tên mặt hàng"]}`;
+  });
+
+  // Tổng SL theo (Tháng, Nhóm hàng, Mặt hàng)
+  const sumItem = d3.rollup(
+    data,
+    v => d3.sum(v, d => d.SL),
+    d => d.Thang,
+    d => d.NhomHang,
+    d => d.MatHang
+  );
+
+  // Tổng SL theo (Tháng, Nhóm hàng)
+  const sumGroup = d3.rollup(
+    data,
+    v => d3.sum(v, d => d.SL),
+    d => d.Thang,
+    d => d.NhomHang
+  );
+
+  // Chuẩn hóa thành mảng
+  const rows = [];
+  for (const [thang, groups] of sumItem) {
+    for (const [grp, items] of groups) {
+      const total = sumGroup.get(thang).get(grp) || 0;
+      for (const [item, sl] of items) {
+        rows.push({ Thang: thang, NhomHang: grp, MatHang: item, SL: sl, Total: total, Prob: total ? sl/total : 0 });
+      }
+    }
+  }
+
+  // Gom theo nhóm hàng
+  const nested = d3.groups(rows, d => d.NhomHang);
+
+  // Danh sách đủ 12 tháng
+  const months = d3.range(1,13).map(m => "T" + String(m).padStart(2,"0"));
+
+  // Màu theo mặt hàng (toàn cục)
+  const allItems = [...new Set(rows.map(d => d.MatHang))];
+  const color = d3.scaleOrdinal().domain(allItems)
+    .range(d3.schemeCategory10.concat(d3.schemeSet3));
+
+  // Vẽ từng nhóm
+  nested.forEach(([nhomHang, values]) => {
+    const div = d3.select("#chart").append("div").attr("class", "chart");
+    div.append("h4").text(nhomHang);
+
+    const svg = div.append("svg").attr("width", svgWidth).attr("height", svgHeight);
+    const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+    const x = d3.scalePoint().domain(months).range([0, width]);
+
+    const y = d3.scaleLinear()
+      .domain([0, d3.max(values, d => d.Prob) || 0]).nice()
+      .range([height, 0]);
+
+    const line = d3.line()
+      .defined(d => d.Prob != null) // tránh NaN
+      .x(d => x(d.Thang))
+      .y(d => y(d.Prob));
+
+    // Gom theo mặt hàng
+    const items = d3.groups(values, d => d.MatHang)
+      .map(([mh, arr]) => [mh, arr.sort((a,b)=> months.indexOf(a.Thang) - months.indexOf(b.Thang))]);
+
+    // vẽ line + điểm + tooltip
+    items.forEach(([matHang, arr]) => {
+      g.append("path")
+        .datum(arr)
+        .attr("fill", "none")
+        .attr("stroke", color(matHang))
+        .attr("stroke-width", 2)
+        .attr("d", line);
+
+      // điểm và tooltip
+      g.selectAll(null)
+        .data(arr)
+        .enter()
+        .append("circle")
+          .attr("cx", d => x(d.Thang))
+          .attr("cy", d => y(d.Prob))
+          .attr("r", 3)
+          .attr("fill", color(matHang))
+          .on("mousemove", (ev, d) => {
+            utils.showTooltip(`
+              <div><b>${matHang}</b></div>
+              <div>${nhomHang}</div>
+              <div>Tháng: <b>${d.Thang}</b></div>
+              <div>Tỷ lệ: <b>${(d.Prob*100).toFixed(1)}%</b></div>
+              <div>SL: <b>${Math.round(d.SL)}</b> / <b>${Math.round(d.Total)}</b></div>
+            `, ev);
+          })
+          .on("mouseleave", utils.hideTooltip);
+    });
+
+    // Trục X
+    g.append("g")
+      .attr("transform", `translate(0,${height})`)
+      .call(d3.axisBottom(x));
+
+    // Trục Y
+    //g.append("g").call(d3.axisLeft(y).tickFormat(d3.format(".0%")));
+    // tạo ticks cách 5%
+  const step = 0.05;
+  const maxProb = d3.max(values, d => d.Prob) || 0;
+  const maxTick = Math.ceil(maxProb/step) * step;
+  const ticks = d3.range(0, maxTick + step/2, step);
+
+  g.append("g")
+    .call(d3.axisLeft(y)
+      .tickValues(ticks)
+      .tickFormat(d3.format(".0%"))
+    );
+
+    
+    // Legend riêng panel
+    const legend = div.append("div").attr("class", "legend-panel");
+    items.forEach(([matHang]) => {
+      const li = legend.append("div").attr("class", "legend-item");
+      li.append("div").attr("class", "legend-color").style("background-color", color(matHang));
+      li.append("span").text(matHang);
+    });
+  });
+});
+</script>
+</body>
+</html>

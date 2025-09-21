@@ -1,0 +1,111 @@
+<!--<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>D3.js – 12 biểu đồ từ data_ggsheet.csv</title>
+  <link rel="stylesheet" href="./assets/styles.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1 style="margin:0">D3.js – Trực quan hóa dữ liệu</h1>
+    <span class="badge">Từ <code>data_ggsheet.csv</code></span>
+  </div>
+
+  <div id="meta" class="card" style="margin-bottom:16px">
+    <h3>Thông tin nhanh</h3>
+    <div id="metaStats" class="note">Đang tải…</div>
+  </div>
+
+  <div class="card-grid">
+    // Doanh thu 
+    <a class="card" href="./charts/Q1_revenue_by_item.html">
+      <h3>Q1 · Doanh số theo Mặt hàng (Top)</h3><div class="note">CSV: revenue_by_item.csv</div>
+    </a>
+    <a class="card" href="./charts/Q2_revenue_by_group.html">
+      <h3>Q2 · Doanh số theo Nhóm</h3><div class="note">CSV: revenue_by_group.csv</div>
+    </a>
+    <a class="card" href="./charts/Q3_revenue_by_month.html">
+      <h3>Q3 · Doanh số theo Tháng</h3><div class="note">CSV: revenue_by_month.csv</div>
+    </a>
+    <a class="card" href="./charts/Q4_avg_rev_by_weekday.html">
+      <h3>Q4 · Doanh số TB theo Ngày trong tuần</h3><div class="note">CSV: avg_revenue_by_weekday.csv</div>
+    </a>
+    <a class="card" href="./charts/Q5_avg_rev_by_dom.html">
+      <h3>Q5 · Doanh số TB theo Ngày trong tháng</h3><div class="note">CSV: avg_revenue_by_dom.csv</div>
+    </a>
+    <a class="card" href="./charts/Q6_avg_rev_by_hour.html">
+      <h3>Q6 · Doanh số TB theo Khung giờ</h3><div class="note">CSV: avg_revenue_by_hourblock.csv</div>
+    </a>
+
+    // Xác suất bán 
+    <a class="card" href="./charts/Q7_group_prob_overall.html">
+      <h3>Q7 · Xác suất bán theo Nhóm</h3><div class="note">CSV: group_prob_overall.csv</div>
+    </a>
+    <a class="card" href="./charts/Q8_group_prob_by_month.html">
+      <h3>Q8 · Xác suất Nhóm theo Tháng</h3><div class="note">CSV: group_prob_by_month.csv</div>
+    </a>
+    <a class="card" href="./charts/Q9_group_item_prob_top10.html">
+      <h3>Q9 · Xác suất Mặt hàng theo Nhóm (Top10)</h3><div class="note">CSV: group_item_prob_top10.csv</div>
+    </a>
+    <a class="card" href="./charts/Q10_group_item_prob_by_month.html">
+      <h3>Q10 · Xác suất Mặt hàng theo Tháng (theo Nhóm)</h3><div class="note">CSV: group_item_prob_by_month.csv</div>
+    </a>
+
+    // Phân phối khách hàng 
+    <a class="card" href="./charts/Q11_purchase_count_dist.html">
+      <h3>Q11 · Phân phối Lượt mua (số đơn/khách)</h3><div class="note">CSV: purchase_count_distribution.csv</div>
+    </a>
+    <a class="card" href="./charts/Q12_customer_spend_dist.html">
+      <h3>Q12 · Phân phối Mức chi trả (bin 50K)</h3><div class="note">CSV: customer_spend_distribution.csv</div>
+    </a>
+  </div>
+
+  <footer class="note">Mẹo: chạy bằng <code>python -m http.server 8000</code> rồi mở <code>http://localhost:8000/</code>.</footer>
+</div>
+
+<script>
+fetch("./data/metadata.json").then(r=>r.json()).then(meta=>{
+  const box = document.getElementById("metaStats");
+  box.innerHTML = `
+    <b>Tổng dòng:</b> ${meta.total_rows.toLocaleString()} ·
+    <b>Tổng đơn:</b> ${meta.total_orders.toLocaleString()} ·
+    <b>Năm:</b> ${meta.years.join(", ")} ·
+    <b>Tháng:</b> ${meta.months.join(", ")} ·
+    <b>Nhóm:</b> ${meta.groups.join(" • ")}
+  `;
+}).catch(_=>{
+  document.getElementById("metaStats").textContent="Không đọc được metadata.json";
+});
+</script>
+</body>
+</html> -->
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>Menu Biểu đồ D3</title>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <h1>📊 Menu Biểu đồ D3 Assignment</h1>
+  <p>Chọn biểu đồ bạn muốn xem:</p>
+
+  <ol class="chart-menu">
+    <li><a href="charts/Q1.html">Biểu đồ 1: Doanh số bán hàng theo Mặt hàng</a></li>
+    <li><a href="charts/Q2.html">Biểu đồ 2: Doanh số bán hàng theo Nhóm hàng</a></li>
+    <li><a href="charts/Q3.html">Biểu đồ 3: Doanh số bán hàng theo Tháng</a></li>
+    <li><a href="charts/Q4.html">Biểu đồ 4: Doanh số bán hàng trung bình theo Ngày trong tuần</a></li>
+    <li><a href="charts/Q5.html">Biểu đồ 5: Doanh số bán hàng trung bình theo Ngày trong tháng</a></li>
+    <li><a href="charts/Q6.html">Biểu đồ 6: Doanh số bán hàng trung bình theo Khung giờ</a></li>
+    <li><a href="charts/Q7.html">Biểu đồ 7: Xác suất bán hàng theo Nhóm hàng</a></li>
+    <li><a href="charts/Q8.html">Biểu đồ 8: Xác suất bán hàng của Nhóm hàng theo Tháng</a></li>
+    <li><a href="charts/Q9.html">Biểu đồ 9: Xác suất bán hàng của Mặt hàng theo Nhóm hàng</a></li>
+    <li><a href="charts/Q10.html">Biểu đồ 10: Xác suất bán hàng của Mặt hàng theo Nhóm hàng trong từng Tháng</a></li>
+    <li><a href="charts/Q11.html">Biểu đồ 11: Phân phối Lượt mua hàng</a></li>
+    <li><a href="charts/Q12.html">Biểu đồ 12: Phân phối Mức chi trả của Khách hàng</a></li>
+  </ol>
+</body>
+</html>

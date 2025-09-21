@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Q12 - Phân phối Mức chi trả của Khách hàng</title>
+
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="../assets/js/utils.js"></script>
+
+  <style>
+    body { font-family: Arial, sans-serif; background: white; color: #222; margin: 12px; }
+    h2 { text-align:center; color: #2f6ea6; margin-bottom: 8px; }
+    .bar { fill: #4f78a8; opacity: 0.9; }
+    .bar:hover { fill: orange; }
+    .axis-label { font-size: 13px; fill: #333; }
+    /* tooltip in utils expects an element #tip */
+    #tip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(0,0,0,0.8);
+      color: #fff;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 13px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h2>Phân phối Mức chi trả của Khách hàng</h2>
+
+  <div id="chart" style="max-width:1200px; margin:0 auto;"></div>
+  <!-- utils.showTooltip tìm #tip -->
+  <div id="tip"></div>
+
+<script>
+  // Tên cột đúng theo CSV của bạn
+  const AMOUNT_COL = "Thành tiền";
+
+  // Khởi tạo SVG + vùng inner bằng utils.initSVG
+  // (utils.initSVG(selector, {margin:{...}, height: ...}) trả về {svg, inner, innerW, innerH})
+  const { svg, inner, innerW: width, innerH: height } = utils.initSVG("#chart", {
+    margin: { top: 30, right: 30, bottom: 70, left: 80 },
+    height: 520
+  });
+
+  d3.csv("../data/data_ggsheet.csv").then(data => {
+    // 1) lấy mảng tổng chi mỗi khách (summing Thành tiền per customer)
+    const CUST_COL = "Mã khách hàng";
+    const custSpend = new Map();
+    data.forEach(d => {
+      const cid = String(d[CUST_COL] ?? "").trim();
+      const amt = +d[AMOUNT_COL];
+      if (!cid || isNaN(amt)) return;
+      custSpend.set(cid, (custSpend.get(cid) || 0) + amt);
+    });
+
+    const spends = Array.from(custSpend.values());
+    if (spends.length === 0) {
+      inner.append("text").text("Không có dữ liệu hợp lệ").attr("x", 10).attr("y", 20);
+      return;
+    }
+
+    // 2) bins (kích thước bin)
+    const binSize = 50000; // 50k
+    const maxSpend = d3.max(spends);
+    const thresholds = d3.range(0, maxSpend + binSize, binSize);
+    const bins = d3.bin().domain([0, maxSpend]).thresholds(thresholds)(spends);
+
+    // 3) chuẩn hóa dist — label chỉ lấy mốc trên (50K, 100K, ...)
+    const dist = bins.map(b => ({
+    range: [b.x0, b.x1],
+    tick: b.x1/1000 + "K", // dùng để vẽ trục
+    label: `${b.x0/1000}K - ${b.x1/1000}K`, // dùng cho tooltip
+    count: b.length
+  })).filter(d => d.range[1] > 0);
+
+
+
+    // scales dựa trên innerW/innerH
+    const x = d3.scaleBand()
+      .domain(dist.map(d => d.tick))
+      .range([0, width])
+      .padding(0.1);
+
+
+    const y = d3.scaleLinear()
+      .domain([0, d3.max(dist, d => d.count)]).nice()
+      .range([height, 0]);
+
+    // bars
+    inner.selectAll("rect.bar")
+      .data(dist)
+      .join("rect")
+        .attr("class", "bar")
+        .attr("x", d => x(d.tick))
+        .attr("y", d => y(d.count))
+        .attr("width", d => x.bandwidth())
+        .attr("height", d => Math.max(0, height - y(d.count)))
+       
+        .on("mousemove", (ev, d) => {
+          utils.showTooltip(`
+            <strong>Mức:</strong> ${d.label}<br/>
+            <strong>Số khách hàng:</strong> ${d.count}
+          `, ev);
+     
+        })
+        .on("mouseleave", () => utils.hideTooltip());
+
+
+    // trục X
+    inner.append("g")
+      .attr("transform", `translate(0,${height})`)
+      .call(d3.axisBottom(x))
+      .selectAll("text")
+        .attr("transform", "rotate(-90)")
+        .style("text-anchor", "end");
+
+    // trục Y
+    inner.append("g").call(d3.axisLeft(y).ticks(8));
+
+    // labels
+    svg.append("text")
+      .attr("x", 80 + width/2)
+      .attr("y", height + 30 + 40)
+      .attr("text-anchor", "middle")
+      .style("font-weight","600");
+
+    svg.append("text")
+      .attr("transform", `translate(18, ${30 + height/2}) rotate(-90)`)
+      .attr("text-anchor", "middle")
+      .style("font-weight","600")
+      .text("Số Khách Hàng");
+  });
+
+</script>
+</body>
+</html>

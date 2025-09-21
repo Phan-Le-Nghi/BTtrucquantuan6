@@ -1,0 +1,134 @@
+<!DOCTYPE html> 
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Q5 - Doanh số trung bình theo Ngày trong tháng</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+
+<!-- style & utils chung -->
+<link rel="stylesheet" href="../assets/styles.css">
+<script src="../assets/js/utils.js"></script>
+
+<style>
+  body { font-family: Arial, "Segoe UI", Roboto; }
+  .label { font-size: 11px; font-weight: 600; }
+  .axis text { font-size: 11px; }
+</style>
+</head>
+<body>
+  <h2 style="text-align:center;color:#2a5599">
+    Doanh số bán hàng trung bình theo Ngày trong tháng
+  </h2>
+  <svg id="chart" width="1200" height="520"></svg>
+  <!-- tooltip -->
+  <div id="tip" class="tooltip"></div>
+
+<script>
+// helper parse số an toàn
+function parseNumberSafe(v){
+  if(v == null) return NaN;
+  const s = String(v).replace(/[, ]+/g, '').replace(/[^\d.-]/g, '');
+  return s === '' ? NaN : +s;
+}
+
+d3.csv("../data/data_ggsheet.csv", d3.autoType).then(raw => {
+  const data = raw.map(d => {
+    const revenue = parseNumberSafe(d["Thành tiền"]);
+    const dateObj = new Date(d["Thời gian tạo đơn"]);
+    const dayInMonth = dateObj.getDate();
+    const ym = dateObj.getFullYear() + "-" + (dateObj.getMonth()+1);
+    return { revenue, dayInMonth, ym };
+  }).filter(d => !isNaN(d.revenue));
+
+  // Gom nhóm theo dayInMonth
+  const agg = new Map();
+  data.forEach(d => {
+    if(!agg.has(d.dayInMonth)) agg.set(d.dayInMonth, { total: 0, months: new Set() });
+    const entry = agg.get(d.dayInMonth);
+    entry.total += d.revenue;
+    entry.months.add(d.ym);
+  });
+
+  // Chart data
+  const chartData = Array.from(agg, ([day, e]) => {
+    const countMonth = e.months.size;
+    const avg = countMonth > 0 ? e.total / countMonth : 0;
+    return { day, avg, countMonth };
+  }).sort((a,b) => a.day - b.day);
+
+  // ---------- DRAW ----------
+  const margin = { top: 50, right: 30, bottom: 60, left: 90 };
+  const svg = d3.select("#chart");
+  const width = +svg.attr("width") - margin.left - margin.right;
+  const height = +svg.attr("height") - margin.top - margin.bottom;
+  svg.selectAll("*").remove();
+  const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleBand()
+    .domain(chartData.map(d => "Ngày " + d.day))
+    .range([0, width])
+    .padding(0.2);
+
+  const yMax = d3.max(chartData, d => d.avg) || 0;
+  const y = d3.scaleLinear().domain([0, yMax]).range([height, 0]);
+  const ticks = d3.range(0, yMax + 1_000_000, 1_000_000);
+  const color = d3.scaleOrdinal()
+    .domain(chartData.map(d => d.day))
+    .range(d3.schemeTableau10);
+
+  // x-axis
+  g.append("g")
+    .attr("transform", `translate(0,${height})`)
+    .call(d3.axisBottom(x).tickValues(chartData.map(d => "Ngày " + d.day)))
+    .selectAll("text")
+      .style("font-size","10px")
+      .attr("text-anchor","end")
+      .attr("dx","-0.6em")
+      .attr("dy","0.15em")
+      .attr("transform","rotate(-90)");
+
+  // y-axis
+  g.append("g")
+    .call(d3.axisLeft(y)
+      .tickValues(ticks)
+      .tickFormat(d => (d/1e6).toFixed(1) + " tr")
+      .tickSize(-width)
+    )
+    .call(g => g.selectAll(".tick line").attr("stroke","#ccc").attr("stroke-width",0.8))
+    .call(g => g.select(".domain").remove());
+
+  // bars + tooltip
+  g.selectAll(".bar")
+    .data(chartData)
+    .enter().append("rect")
+      .attr("class","bar")
+      .attr("x", d => x("Ngày " + d.day))
+      .attr("y", d => y(d.avg))
+      .attr("width", x.bandwidth())
+      .attr("height", d => height - y(d.avg))
+      .attr("fill", d => color(d.day))
+      .on("mousemove",(ev,d)=>{
+        utils.showTooltip(`
+          <div><b>Ngày ${d.day}</b></div>
+          <div>Doanh thu TB: <b>${Math.round(d.avg)} VND</b></div>
+          
+        `, ev);
+      })
+      .on("mouseleave", utils.hideTooltip);
+
+  // labels
+  g.selectAll(".label")
+    .data(chartData)
+    .enter().append("text")
+      .attr("class","label")
+      .attr("x", d => x("Ngày " + d.day) + x.bandwidth()/2)
+      .attr("y", d => y(d.avg) - 5)
+      .attr("text-anchor","middle")
+      .style("font-size","10px")
+      .text(d => isNaN(d.avg) ? "" : (d.avg/1e6).toFixed(1) + " tr");
+});
+</script>
+</body>
+</html>
+
+
